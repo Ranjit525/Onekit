@@ -1,0 +1,40 @@
+name: Build ONEKIT APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project
+        run: |
+          unzip -q onekit_phase1.zip -d /tmp/src
+          cp -r /tmp/src/onekit/. .
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android files
+        run: |
+          flutter create --platforms=android --org com.onekit.app --project-name onekit /tmp/gen
+          cp -r /tmp/gen/android ./android
+          sed -i 's/android:label="[^"]*"/android:label="ONEKIT"/' android/app/src/main/AndroidManifest.xml
+
+      - run: flutter pub get
+
+      - run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onekit-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
