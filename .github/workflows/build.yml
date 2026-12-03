@@ -1,0 +1,53 @@
+name: Build ONEKIT APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show repo files
+        run: ls -la
+
+      - name: Unzip project
+        run: |
+          mkdir -p /tmp/src
+          found=0
+          for z in onekit_phase*.zip; do
+            [ -e "$z" ] || continue
+            echo "Unzipping $z"
+            unzip -q -o "$z" -d /tmp/src
+            found=1
+          done
+          if [ "$found" = "0" ]; then echo "ERROR: koi onekit_phase zip nahi mili"; exit 1; fi
+          cp -r /tmp/src/onekit/. .
+          test -f lib/core/ads/ad_service.dart || { echo "ERROR: Phase 4 files nahi mili (onekit_phase4.zip upload karo)"; exit 1; }
+          test -f tool/patch_android.sh || { echo "ERROR: tool/patch_android.sh nahi mili"; exit 1; }
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android files and patch manifest
+        run: |
+          flutter create --platforms=android --org com.onekit.app --project-name onekit /tmp/gen
+          cp -r /tmp/gen/android ./android
+          bash tool/patch_android.sh
+
+      - run: flutter pub get
+
+      - run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onekit-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
