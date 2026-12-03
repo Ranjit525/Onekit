@@ -14,18 +14,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract project
+      - name: Sabse nayi zip chuno aur project saaf karke extract karo
         run: |
           set -e
+          ZIP=$(ls onekit_phase*.zip | sort -V | tail -n 1)
+          echo "=== Use ho rahi zip: $ZIP ==="
           rm -rf /tmp/src && mkdir -p /tmp/src
-          ZIPS=$(ls onekit_phase*.zip 2>/dev/null | sort -V || true)
-          if [ -n "$ZIPS" ]; then
-            for z in $ZIPS; do
-              unzip -q -o "$z" -d /tmp/src
-            done
-            cp -r /tmp/src/onekit/. .
-          fi
-          test -f pubspec.yaml || { echo "ERROR: pubspec.yaml nahi mila. Zip ya project files repo root mein upload karo."; exit 1; }
+          unzip -q -o "$ZIP" -d /tmp/src
+
+          # Purana project hata do (zips aur .git/.github chhod kar)
+          find . -mindepth 1 -maxdepth 1 \
+            ! -name '.git' ! -name '.github' ! -name 'onekit_phase*.zip' \
+            -exec rm -rf {} +
+
+          cp -r /tmp/src/onekit/. .
+
+          echo "=== Verify: phase3 wali files maujood hain? ==="
+          test -f lib/tools/daily_tools.dart
+          test -f lib/tools/date_tools.dart
+          sha256sum lib/app.dart lib/tools/daily_tools.dart
+          echo "=== lib ki files ==="
+          find lib -name '*.dart' | sort
 
       - uses: actions/setup-java@v4
         with:
@@ -37,28 +46,27 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android folder (agar nahi hai)
+      - name: Android folder naya generate karo
         run: |
-          if [ ! -d android ]; then
-            flutter create --platforms=android --org com.onekit.app --project-name onekit /tmp/gen
-            cp -r /tmp/gen/android ./android
-          fi
+          flutter create --platforms=android --org com.onekit.app --project-name onekit /tmp/gen
+          cp -r /tmp/gen/android ./android
 
-      - name: Patch Android manifest
+      - name: Android manifest patch karo
         run: |
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's/android:label="[^"]*"/android:label="ONEKIT"/' "$M"
           grep -q "TTS_SERVICE" "$M" || sed -i 's#<application#<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>\n    <application#' "$M"
 
-      - name: Get packages
+      - name: Packages lao
         run: flutter pub get
 
-      - name: Build release APK
+      - name: Release APK banao
         run: flutter build apk --release
 
-      - uses: actions/upload-artifact@v4
+      - name: APK upload karo
+        uses: actions/upload-artifact@v4
         with:
-          name: onekit-apk
+          name: onekit-apk-run${{ github.run_number }}
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
