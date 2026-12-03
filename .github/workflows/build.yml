@@ -18,7 +18,7 @@ jobs:
           rm -rf /tmp/src
           mkdir -p /tmp/src
           found=0
-          for z in $(ls onekit_phase*.zip 2>/dev/null | sort -V); do
+          for z in $(ls onekit_phase*.zip 3>/dev/null | sort -V); do
             echo "Unzipping $z"
             unzip -q -o "$z" -d /tmp/src
             found=1
