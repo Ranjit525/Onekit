@@ -3,40 +3,28 @@ name: Build ONEKIT APK
 on:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
     steps:
       - uses: actions/checkout@v4
 
-      - name: Sabse nayi zip se project extract karo
+      - name: Show repo files
+        run: ls -la
+
+      - name: Unzip project
         run: |
-          set -e
-          ZIP=$(ls onekit_phase*.zip | sort -V | tail -n 1)
-          echo "=== Use ho rahi zip: $ZIP ==="
-          rm -rf /tmp/src && mkdir -p /tmp/src
-          unzip -q -o "$ZIP" -d /tmp/src
-
-          # Purana project hata do (zips aur .github chhod kar)
-          find . -mindepth 1 -maxdepth 1 \
-            ! -name '.git' ! -name '.github' ! -name 'onekit_phase*.zip' \
-            -exec rm -rf {} +
-
-          # Zip ke andar ka .github (purana workflow) copy NAHI karna
-          (cd /tmp/src/onekit && tar cf - --exclude=.github .) | tar xf -
-
-          # Version ko run number se set karo, taaki har build alag version ho
-          sed -i -E "s/^version: .*/version: 1.0.0+${{ github.run_number }}/" pubspec.yaml
-
-          echo "=== Verify ==="
-          grep '^version:' pubspec.yaml
-          test -f lib/tools/daily_tools.dart
-          sha256sum lib/app.dart lib/tools/daily_tools.dart
+          mkdir -p /tmp/src
+          found=0
+          for z in onekit_phase*.zip; do
+            [ -e "$z" ] || continue
+            echo "Unzipping $z"
+            unzip -q -o "$z" -d /tmp/src
+            found=1
+          done
+          if [ "$found" = "0" ]; then echo "ERROR: koi onekit_phase zip nahi mili"; exit 1; fi
+          cp -r /tmp/src/onekit/. .
+          test -f lib/tools/tool_registry.dart || { echo "ERROR: Phase 2 files nahi mili"; exit 1; }
 
       - uses: actions/setup-java@v4
         with:
@@ -48,25 +36,18 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Android folder generate karo
+      - name: Generate Android files
         run: |
           flutter create --platforms=android --org com.onekit.app --project-name onekit /tmp/gen
           cp -r /tmp/gen/android ./android
-
-      - name: Android manifest patch karo
-        run: |
-          M=android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:label="[^"]*"/android:label="ONEKIT"/' "$M"
-          grep -q "TTS_SERVICE" "$M" || sed -i 's#<application#<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>\n    <application#' "$M"
+          sed -i 's/android:label="[^"]*"/android:label="ONEKIT"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<queries><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>\n    <application#' android/app/src/main/AndroidManifest.xml
 
       - run: flutter pub get
 
       - run: flutter build apk --release
 
-      - name: APK upload karo
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: onekit-apk-run${{ github.run_number }}
+          name: onekit-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 7
